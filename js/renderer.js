@@ -111,7 +111,7 @@ export function renderScatterCanvas(canvas, diag, meta, uiState = {}) {
     ctx.fillStyle = palette.axis;
     ctx.font = "500 13px 'JetBrains Mono', monospace";
     ctx.textAlign = "center";
-    ctx.fillText("Add at least 3 points to compute regression.", width / 2, height / 2);
+    ctx.fillText(diag?.reason || "Add at least 3 points to compute regression.", width / 2, height / 2);
     return null;
   }
 

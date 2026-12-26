@@ -405,7 +405,7 @@ export function computeDatasetDiagnostics(points) {
     const cooksD = (r2Int / 2) * (h / oneMinusH);
 
     const isHighLeverage = h > leverageThreshold && n >= 5;
-    const isInfluential = cooksD > Math.max(cooksThreshold, 0.25);
+    const isInfluential = cooksD > cooksThreshold;
     const isOutlier = Math.abs(internalStdResid) > 2.0;
 
     let primaryFlag = "OK";

@@ -8,6 +8,20 @@ const STORAGE_KEY_ACTIVE = "quartetlab_active_session_v1";
 const STORAGE_KEY_SNAPSHOTS = "quartetlab_saved_snapshots_v1";
 const STORAGE_KEY_PREFS = "quartetlab_ui_prefs_v1";
 
+function finiteCoordinate(value) {
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value === "string" && value.trim() !== "") return Number.isFinite(Number(value));
+  return false;
+}
+
+function hasValidPoints(points) {
+  return Array.isArray(points) && points.length >= 3 && points.every((pt) => pt && finiteCoordinate(pt.x) && finiteCoordinate(pt.y));
+}
+
+function isValidSnapshot(entry) {
+  return Boolean(entry && typeof entry === "object" && entry.state && hasValidPoints(entry.state.points));
+}
+
 function getSafeStorage() {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
@@ -44,7 +58,7 @@ export function loadActiveSession() {
     const raw = store.getItem(STORAGE_KEY_ACTIVE);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.points) || parsed.points.length < 3) {
+    if (!parsed || !hasValidPoints(parsed.points)) {
       return null;
     }
     return parsed;
@@ -60,7 +74,7 @@ export function loadSnapshots() {
     const raw = store.getItem(STORAGE_KEY_SNAPSHOTS);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(isValidSnapshot) : [];
   } catch (_e) {
     return [];
   }

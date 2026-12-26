@@ -109,21 +109,24 @@ class QuartetLabApp {
     }
     const saved = loadActiveSession();
     if (saved && Array.isArray(saved.points) && saved.points.length >= 3) {
-      this.state = {
-        presetId: saved.presetId || "anscombe_1",
-        title: saved.title || PRESET_DATASETS.anscombe_1.name,
-        xLabel: saved.xLabel || "Explanatory X",
-        xUnit: saved.xUnit || "",
-        yLabel: saved.yLabel || "Response Y",
-        yUnit: saved.yUnit || "",
-        contextPrompt: saved.contextPrompt || "",
-        points: saved.points.map((p, i) => ({
-          id: p.id || `pt_${i + 1}`,
-          label: p.label || `Obs ${i + 1}`,
-          x: Number(p.x),
-          y: Number(p.y)
-        }))
-      };
+      const points = saved.points.map((p, i) => ({
+        id: p.id || `pt_${i + 1}`,
+        label: p.label || `Obs ${i + 1}`,
+        x: Number(p.x),
+        y: Number(p.y)
+      }));
+      if (points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) {
+        this.state = {
+          presetId: saved.presetId || "anscombe_1",
+          title: saved.title || PRESET_DATASETS.anscombe_1.name,
+          xLabel: saved.xLabel || "Explanatory X",
+          xUnit: saved.xUnit || "",
+          yLabel: saved.yLabel || "Response Y",
+          yUnit: saved.yUnit || "",
+          contextPrompt: saved.contextPrompt || "",
+          points
+        };
+      }
     }
   }
 
@@ -663,18 +666,17 @@ class QuartetLabApp {
         return;
       }
 
-      const stepX = (this.scatterTransform?.xBounds?.step || 1) * (e.shiftKey ? 0.5 : 0.1);
-      const stepY = (this.scatterTransform?.yBounds?.step || 1) * (e.shiftKey ? 0.5 : 0.1);
+      const step = e.shiftKey ? 1.0 : 0.1;
       const activePt = this.state.points[this.ui.activeIndex];
       if (!activePt) return;
 
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
         e.preventDefault();
         this.pushHistory();
-        if (e.key === "ArrowLeft") activePt.x = Number((activePt.x - stepX).toFixed(4));
-        if (e.key === "ArrowRight") activePt.x = Number((activePt.x + stepX).toFixed(4));
-        if (e.key === "ArrowUp") activePt.y = Number((activePt.y + stepY).toFixed(4));
-        if (e.key === "ArrowDown") activePt.y = Number((activePt.y - stepY).toFixed(4));
+        if (e.key === "ArrowLeft") activePt.x = Number((activePt.x - step).toFixed(4));
+        if (e.key === "ArrowRight") activePt.x = Number((activePt.x + step).toFixed(4));
+        if (e.key === "ArrowUp") activePt.y = Number((activePt.y + step).toFixed(4));
+        if (e.key === "ArrowDown") activePt.y = Number((activePt.y - step).toFixed(4));
         this.recomputeAndRender(true);
       }
     });
@@ -755,7 +757,21 @@ class QuartetLabApp {
 
   updateMomentStrip() {
     const d = this.diagnostics;
-    if (!d || !d.valid) return;
+    if (!d || !d.valid) {
+      const blank = "—";
+      if (this.els.mN) this.els.mN.textContent = String(d?.n ?? this.state.points.length);
+      if (this.els.mMeanX) this.els.mMeanX.textContent = blank;
+      if (this.els.mSdX) this.els.mSdX.textContent = blank;
+      if (this.els.mMeanY) this.els.mMeanY.textContent = blank;
+      if (this.els.mSdY) this.els.mSdY.textContent = blank;
+      if (this.els.mR) this.els.mR.textContent = blank;
+      if (this.els.mR2) this.els.mR2.textContent = blank;
+      if (this.els.mOlsEq) this.els.mOlsEq.textContent = blank;
+      if (this.els.diagnosticAlertBanner) {
+        this.els.diagnosticAlertBanner.textContent = d?.reason || "Regression diagnostics are unavailable for the current dataset.";
+      }
+      return;
+    }
     if (this.els.mN) this.els.mN.textContent = String(d.n);
     if (this.els.mMeanX) this.els.mMeanX.textContent = d.meanX.toFixed(4);
     if (this.els.mSdX) this.els.mSdX.textContent = d.sdX.toFixed(4);
@@ -812,7 +828,16 @@ class QuartetLabApp {
 
   updateRegressionOutputTable() {
     const d = this.diagnostics;
-    if (!d || !d.valid || !this.els.regTableBody) return;
+    if (!this.els.regTableBody) return;
+    if (!d || !d.valid) {
+      this.els.regTableBody.innerHTML = `
+        <tr>
+          <td colspan="5">${this.escapeHtml(d?.reason || "Regression output is unavailable for the current dataset.")}</td>
+        </tr>
+      `;
+      if (this.els.regSummaryFooter) this.els.regSummaryFooter.textContent = "";
+      return;
+    }
     const fmtNum = (v, digits = 4) => (Number.isFinite(v) ? v.toFixed(digits) : "—");
     const fmtP = (p) => {
       if (!Number.isFinite(p)) return "—";
@@ -849,9 +874,23 @@ class QuartetLabApp {
 
   updatePointsTable() {
     const d = this.diagnostics;
-    if (!d || !d.valid || !this.els.pointsTableBody) return;
+    if (!this.els.pointsTableBody) return;
 
-    this.els.pointsTableBody.innerHTML = d.points
+    const rows = d?.valid
+      ? d.points
+      : this.state.points.map((pt, index) => ({
+          index,
+          x: Number(pt.x),
+          y: Number(pt.y),
+          yhat: NaN,
+          residual: NaN,
+          leverage: NaN,
+          cooksD: NaN,
+          primaryFlag: "—"
+        }));
+    const n = rows.length;
+
+    this.els.pointsTableBody.innerHTML = rows
       .map((pt) => {
         const flagClass =
           pt.primaryFlag === "INFLUENTIAL"
@@ -861,19 +900,23 @@ class QuartetLabApp {
             : pt.primaryFlag === "OUTLIER"
             ? "flag-outlier"
             : "flag-ok";
+        const fmtDiag = (value, digits = 3) => (Number.isFinite(value) ? value.toFixed(digits) : "—");
+        const residualText = Number.isFinite(pt.residual)
+          ? `${pt.residual >= 0 ? "+" : ""}${pt.residual.toFixed(3)}`
+          : "—";
 
         return `
           <tr data-row-index="${pt.index}" class="${this.ui.activeIndex === pt.index ? "active-row" : ""}">
             <td>${pt.index + 1}</td>
-            <td><input type="number" step="0.1" class="coord-input" data-coord="x" data-idx="${pt.index}" value="${Number(pt.x.toFixed(4))}" aria-label="Observation ${pt.index + 1} X value"></td>
-            <td><input type="number" step="0.1" class="coord-input" data-coord="y" data-idx="${pt.index}" value="${Number(pt.y.toFixed(4))}" aria-label="Observation ${pt.index + 1} Y value"></td>
-            <td>${pt.yhat.toFixed(3)}</td>
-            <td>${pt.residual >= 0 ? "+" : ""}${pt.residual.toFixed(3)}</td>
-            <td>${pt.leverage.toFixed(3)}</td>
-            <td>${pt.cooksD.toFixed(3)}</td>
-            <td><span class="diag-chip ${flagClass}">${pt.primaryFlag}</span></td>
+            <td><input type="number" step="0.1" class="coord-input" data-coord="x" data-idx="${pt.index}" value="${Number.isFinite(pt.x) ? Number(pt.x.toFixed(4)) : ""}" aria-label="Observation ${pt.index + 1} X value"></td>
+            <td><input type="number" step="0.1" class="coord-input" data-coord="y" data-idx="${pt.index}" value="${Number.isFinite(pt.y) ? Number(pt.y.toFixed(4)) : ""}" aria-label="Observation ${pt.index + 1} Y value"></td>
+            <td>${fmtDiag(pt.yhat)}</td>
+            <td>${residualText}</td>
+            <td>${fmtDiag(pt.leverage)}</td>
+            <td>${fmtDiag(pt.cooksD)}</td>
+            <td><span class="diag-chip ${flagClass}">${this.escapeHtml(pt.primaryFlag)}</span></td>
             <td>
-              <button type="button" class="btn btn-sm" data-delete-idx="${pt.index}" title="Delete observation ${pt.index + 1}" aria-label="Delete observation ${pt.index + 1}" ${d.n <= 3 ? "disabled" : ""}>×</button>
+              <button type="button" class="btn btn-sm" data-delete-idx="${pt.index}" title="Delete observation ${pt.index + 1}" aria-label="Delete observation ${pt.index + 1}" ${n <= 3 ? "disabled" : ""}>×</button>
             </td>
           </tr>
         `;
@@ -925,7 +968,11 @@ class QuartetLabApp {
 
   updateExportPreview() {
     const d = this.diagnostics;
-    if (!d || !d.valid || !this.els.codePreviewBox) return;
+    if (!this.els.codePreviewBox) return;
+    if (!d || !d.valid) {
+      this.els.codePreviewBox.textContent = d?.reason || "Export is unavailable for the current dataset.";
+      return;
+    }
     const fmt = this.ui.activeExportFormat;
     let output = "";
     if (fmt === "csv") output = exportToCSV(this.state, d, 4);
@@ -965,6 +1012,12 @@ class QuartetLabApp {
     const xUnit = this.escapeHtml(this.state.xUnit || "units");
     const yUnit = this.escapeHtml(this.state.yUnit || "units");
     const maxCookPt = [...d.points].sort((a, b) => b.cooksD - a.cooksD)[0];
+    const fmtNum = (v, digits = 4) => (Number.isFinite(v) ? v.toFixed(digits) : "—");
+    const fmtP = (p) => {
+      if (!Number.isFinite(p)) return "—";
+      if (p < 0.0001) return "&lt; 0.0001";
+      return p.toFixed(4);
+    };
 
     const sign = d.slope >= 0 ? "+" : "−";
     const eqStr = `ŷ = ${d.intercept.toFixed(4)} ${sign} ${Math.abs(d.slope).toFixed(4)}x`;
@@ -1013,22 +1066,22 @@ class QuartetLabApp {
             <tbody>
               <tr>
                 <td>Constant</td>
-                <td>${d.intercept.toFixed(4)}</td>
-                <td>${d.seIntercept.toFixed(4)}</td>
-                <td>${d.tIntercept.toFixed(2)}</td>
-                <td>${d.pIntercept < 0.0001 ? "< 0.0001" : d.pIntercept.toFixed(4)}</td>
+                <td>${fmtNum(d.intercept, 4)}</td>
+                <td>${fmtNum(d.seIntercept, 4)}</td>
+                <td>${fmtNum(d.tIntercept, 2)}</td>
+                <td>${fmtP(d.pIntercept)}</td>
               </tr>
               <tr>
                 <td>${xName}</td>
-                <td>${d.slope.toFixed(4)}</td>
-                <td>${d.seSlope.toFixed(4)}</td>
-                <td>${d.tSlope.toFixed(2)}</td>
-                <td>${d.pSlope < 0.0001 ? "< 0.0001" : d.pSlope.toFixed(4)}</td>
+                <td>${fmtNum(d.slope, 4)}</td>
+                <td>${fmtNum(d.seSlope, 4)}</td>
+                <td>${fmtNum(d.tSlope, 2)}</td>
+                <td>${fmtP(d.pSlope)}</td>
               </tr>
             </tbody>
           </table>
           <div style="font-family: var(--font-mono); font-size: 0.78rem; padding: 6px 8px; background: #F6F4EE; border: 1px solid #D8D4C8; border-top: none;">
-            S = ${d.sResid.toFixed(4)} &nbsp;&nbsp;&nbsp; R-Sq = ${(d.r2 * 100).toFixed(2)}% &nbsp;&nbsp;&nbsp; R-Sq(adj) = ${(d.r2Adj * 100).toFixed(2)}% &nbsp;&nbsp;&nbsp; r = ${d.r.toFixed(4)}
+            S = ${fmtNum(d.sResid, 4)} &nbsp;&nbsp;&nbsp; R-Sq = ${fmtNum(d.r2 * 100, 2)}% &nbsp;&nbsp;&nbsp; R-Sq(adj) = ${fmtNum(d.r2Adj * 100, 2)}% &nbsp;&nbsp;&nbsp; r = ${fmtNum(d.r, 4)}
           </div>
         </div>
 
@@ -1094,8 +1147,8 @@ class QuartetLabApp {
               <span class="mono" style="color:var(--color-text-muted); font-size:0.72rem; margin-left:6px;">(${s.state.points.length} pts · ${new Date(s.savedAt).toLocaleDateString()})</span>
             </div>
             <div style="display:flex; gap:6px;">
-              <button type="button" class="btn btn-sm" data-load-snap="${s.id}">Load</button>
-              <button type="button" class="btn btn-sm" data-del-snap="${s.id}">Delete</button>
+              <button type="button" class="btn btn-sm" data-load-snap="${this.escapeHtml(s.id)}">Load</button>
+              <button type="button" class="btn btn-sm" data-del-snap="${this.escapeHtml(s.id)}">Delete</button>
             </div>
           </div>
         `
@@ -1106,12 +1159,12 @@ class QuartetLabApp {
           btn.addEventListener("click", () => {
             const id = btn.getAttribute("data-load-snap");
             const found = snapshots.find((item) => item.id === id);
-            if (found) {
+            if (found?.state?.points?.length >= 3) {
               this.pushHistory();
               this.state = {
                 presetId: "custom",
                 ...found.state,
-                points: found.state.points.map((p) => ({ ...p }))
+                points: found.state.points.map((p) => ({ ...p, x: Number(p.x), y: Number(p.y) }))
               };
               this.recomputeAndRender(true);
               this.els.privacyModal.hidden = true;
