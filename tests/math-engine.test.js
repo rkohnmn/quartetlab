@@ -129,3 +129,16 @@ test("computeDatasetDiagnostics rejects datasets with fewer than 3 observations"
   const res = computeDatasetDiagnostics([{ x: 1, y: 2 }, { x: 3, y: 4 }]);
   assert.equal(res.valid, false);
 });
+
+test("Cook's Distance flags observations against the documented 4/n threshold", () => {
+  const n = 50;
+  const points = [];
+  for (let i = 0; i < n - 1; i++) points.push({ x: i, y: i + Math.sin(i) });
+  points.push({ x: 0, y: 2 });
+  const diag = computeDatasetDiagnostics(points);
+  const flagged = diag.points[n - 1];
+  assert.ok(flagged.cooksD > 4 / n, `D=${flagged.cooksD} should exceed 4/n=${4 / n}`);
+  assert.ok(flagged.cooksD <= 0.25, `fixture D=${flagged.cooksD} should sit at or below the old 0.25 floor`);
+  assert.equal(flagged.isInfluential, true);
+  assert.equal(flagged.primaryFlag, "INFLUENTIAL");
+});

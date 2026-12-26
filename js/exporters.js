@@ -20,6 +20,29 @@ function sanitizeIdentifier(raw, fallback = "var") {
   return /^[0-9]/.test(cleaned) ? `v_${cleaned}` : cleaned;
 }
 
+function uniqueExportIdentifiers(xLabel, yLabel) {
+  let xVar = sanitizeIdentifier(xLabel, "x");
+  let yVar = sanitizeIdentifier(yLabel, "y");
+  if (xVar === yVar) {
+    xVar = `${xVar}_x`;
+    yVar = `${yVar}_y`;
+  }
+  return { xVar, yVar };
+}
+
+function formatFinite(value, digits) {
+  return Number.isFinite(value) ? value.toFixed(digits) : "--";
+}
+
+function escapeLatex(value) {
+  return String(value ?? "")
+    .replace(/\\/g, "\u0000")
+    .replace(/([&%$#_{}])/g, "\\$1")
+    .replace(/~/g, "\\textasciitilde{}")
+    .replace(/\^/g, "\\textasciicircum{}")
+    .replace(/\u0000/g, "\\textbackslash{}");
+}
+
 // Script comments must not contain hard line breaks from shared metadata.
 function safeScriptComment(value) {
   return String(value ?? "").replace(/[\r\n\u2028\u2029]/g, " ");
@@ -94,8 +117,7 @@ export function exportToCSV(meta, diag, decimals = 4) {
  * @returns {string}
  */
 export function exportToRScript(meta, diag, decimals = 4) {
-  const xVar = sanitizeIdentifier(meta.xLabel, "x");
-  const yVar = sanitizeIdentifier(meta.yLabel, "y");
+  const { xVar, yVar } = uniqueExportIdentifiers(meta.xLabel, meta.yLabel);
   const xVals = diag.points.map((p) => p.x.toFixed(decimals)).join(", ");
   const yVals = diag.points.map((p) => p.y.toFixed(decimals)).join(", ");
 
@@ -142,8 +164,7 @@ export function exportToRScript(meta, diag, decimals = 4) {
  * @returns {string}
  */
 export function exportToPythonScript(meta, diag, decimals = 4) {
-  const xVar = sanitizeIdentifier(meta.xLabel, "x");
-  const yVar = sanitizeIdentifier(meta.yLabel, "y");
+  const { xVar, yVar } = uniqueExportIdentifiers(meta.xLabel, meta.yLabel);
   const xVals = diag.points.map((p) => Number(p.x.toFixed(decimals))).join(", ");
   const yVals = diag.points.map((p) => Number(p.y.toFixed(decimals))).join(", ");
 
@@ -194,20 +215,25 @@ export function exportToTI84Command(meta, diag, decimals = 3) {
  * @returns {string}
  */
 export function exportToLaTeXTable(meta, diag) {
-  const fmtP = (p) => (p < 0.0001 ? "< 0.0001" : p.toFixed(4));
+  const fmtP = (p) => {
+    if (!Number.isFinite(p)) return "--";
+    return p < 0.0001 ? "< 0.0001" : p.toFixed(4);
+  };
+  const xLabel = escapeLatex(meta.xLabel || "X");
+  const yLabel = escapeLatex(meta.yLabel || "Y");
   return [
     `% QuartetLab LaTeX Computer Regression Output (requires \\usepackage{booktabs})`,
     `\\begin{table}[htbp]`,
     `\\centering`,
-    `\\caption{Ordinary Least Squares Regression: ${meta.yLabel || "Y"} on ${meta.xLabel || "X"} ($n = ${diag.n}$)}`,
+    `\\caption{Ordinary Least Squares Regression: ${yLabel} on ${xLabel} ($n = ${diag.n}$)}`,
     `\\begin{tabular}{lrrrr}`,
     `\\toprule`,
     `Predictor & Coef & SE Coef & $T$ & $P$ \\\\`,
     `\\midrule`,
-    `Constant & ${diag.intercept.toFixed(4)} & ${diag.seIntercept.toFixed(4)} & ${diag.tIntercept.toFixed(2)} & ${fmtP(diag.pIntercept)} \\\\`,
-    `${meta.xLabel || "X"} & ${diag.slope.toFixed(4)} & ${diag.seSlope.toFixed(4)} & ${diag.tSlope.toFixed(2)} & ${fmtP(diag.pSlope)} \\\\`,
+    `Constant & ${formatFinite(diag.intercept, 4)} & ${formatFinite(diag.seIntercept, 4)} & ${formatFinite(diag.tIntercept, 2)} & ${fmtP(diag.pIntercept)} \\\\`,
+    `${xLabel} & ${formatFinite(diag.slope, 4)} & ${formatFinite(diag.seSlope, 4)} & ${formatFinite(diag.tSlope, 2)} & ${fmtP(diag.pSlope)} \\\\`,
     `\\midrule`,
-    `\\multicolumn{5}{l}{$S = ${diag.sResid.toFixed(4)} \\quad R\\text{-Sq} = ${(diag.r2 * 100).toFixed(2)}\\% \\quad R\\text{-Sq(adj)} = ${(diag.r2Adj * 100).toFixed(2)}\\%$} \\\\`,
+    `\\multicolumn{5}{l}{$S = ${formatFinite(diag.sResid, 4)} \\quad R\\text{-Sq} = ${formatFinite(diag.r2 * 100, 2)}\\% \\quad R\\text{-Sq(adj)} = ${formatFinite(diag.r2Adj * 100, 2)}\\%$} \\\\`,
     `\\bottomrule`,
     `\\end{tabular}`,
     `\\end{table}`
@@ -223,9 +249,10 @@ export function parseDelimitedText(rawText) {
   try {
     assertInputSize(rawText);
     const text = String(rawText || '').trim();
-    const records = /[,;\t]/.test(text)
+    const records = (/[,;\t]/.test(text)
       ? readDelimitedRecords(text).records
-      : text.split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#')).map(line => line.trim().split(/\s+/));
+      : text.split(/\r\n|\n|\r/).filter(line => line.trim() && !line.trim().startsWith('#')).map(line => line.trim().split(/\s+/))
+    ).filter(row => row.length && !String(row[0] ?? '').trim().startsWith('#'));
     const first = records[0] || [];
     if (![2,3].includes(first.length)) throw new Error('Provide X, Y columns, optionally preceded by a Label column.');
     const offset = first.length === 3 ? 1 : 0;

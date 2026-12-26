@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeDatasetDiagnostics, studentTTwoSidedPValue } from '../js/math-engine.js';
-import { exportToCSV, exportToRScript, exportToPythonScript, exportToTI84Command, encodeStateToHash, decodeStateFromHash } from '../js/exporters.js';
+import { exportToCSV, exportToRScript, exportToPythonScript, exportToTI84Command, exportToLaTeXTable, parseDelimitedText, encodeStateToHash, decodeStateFromHash } from '../js/exporters.js';
 
 const linear = [1,2,3,4,5].map((x, idx) => ({ id: `p${idx}`, x, y: 2*x+1 }));
 const diag = () => computeDatasetDiagnostics(linear);
@@ -73,4 +73,35 @@ test('short finite share links preserve full coordinate precision', () => {
   const decoded=decodeStateFromHash(hash);
   assert.ok(decoded);
   assert.deepEqual(decoded.points.map(p=>[p.x,p.y]),source.points.map(p=>[p.x,p.y]));
+});
+
+test('R and Python exports keep colliding variable labels distinct', () => {
+  const r = exportToRScript({ ...meta, xLabel: 'Score', yLabel: 'score' }, diag());
+  const py = exportToPythonScript({ ...meta, xLabel: 'X-1', yLabel: 'X_1' }, diag());
+  assert.match(r, /score_x <- c\(/);
+  assert.match(r, /score_y <- c\(/);
+  assert.match(r, /lm\(score_y ~ score_x/);
+  assert.match(py, /"x_1_x":/);
+  assert.match(py, /"x_1_y":/);
+  assert.doesNotMatch(py, /"x_1": \[/);
+});
+
+test('LaTeX export escapes labels and never prints Infinity for perfect fits', () => {
+  const latex = exportToLaTeXTable({ xLabel: 'X%_1 & hack', yLabel: 'Y^{2}' }, diag());
+  assert.match(latex, /X\\%\\_1 \\& hack/);
+  assert.match(latex, /Y\\textasciicircum\{\}\\\{2\\\}/);
+  assert.match(latex, /\\textasciicircum\{\}/);
+  assert.doesNotMatch(latex, /Infinity/);
+  assert.match(latex, /--/);
+});
+
+test('CSV imports skip comment lines and CR-only records still parse', () => {
+  const commented = parseDelimitedText('# generated\nx,y\n1,2\n3,4\n5,6');
+  assert.equal(commented.errors.length, 0);
+  assert.equal(commented.points.length, 3);
+  assert.equal(commented.xLabel, 'x');
+  const crOnly = parseDelimitedText('1 2\r3 4\r5 6');
+  assert.equal(crOnly.errors.length, 0);
+  assert.equal(crOnly.points.length, 3);
+  assert.equal(crOnly.points[2].y, 6);
 });
