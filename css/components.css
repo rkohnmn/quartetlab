@@ -441,7 +441,9 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-weight: 600;
-  padding: 4px 6px;
+  padding: 4px 2px;
+  min-width: 0;
+  width: 100%;
   border: var(--border-thin);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
