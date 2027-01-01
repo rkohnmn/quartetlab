@@ -1,6 +1,6 @@
 # QuartetLab
 
-[![Ecosystem Hub: DataSense Studio](https://img.shields.io/badge/Ecosystem%20Hub-DataSense%20Studio-0D1014?style=flat-square)](https://rkohnmn.github.io/datasense-studio/)
+[![DataSense Studio project hub](https://img.shields.io/badge/Project%20Hub-DataSense%20Studio-0D1014?style=flat-square)](https://rkohnmn.github.io/datasense-studio/)
 [![DataSense Compass](https://img.shields.io/badge/DataSense-Compass%20Engine-D9381E?style=flat-square)](https://rkohnmn.github.io/datasense-studio/compass/)
 
 [![CI Status](https://github.com/rkohnmn/quartetlab/actions/workflows/ci.yml/badge.svg)](https://github.com/rkohnmn/quartetlab/actions/workflows/ci.yml)
@@ -65,9 +65,9 @@ Market research conducted on October 26, 2026 identified four clear gaps across 
 | **Anscombe II** | Non-Linear Arch | $n = 11$ | $\bar{x}=9.0, s_x=3.32, \bar{y}=7.50, s_y=2.03, r=0.816$ | Curvature ($R^2_{\text{quad}} > 0.999$) |
 | **Anscombe III** | Influential Outlier | $n = 11$ | $\bar{x}=9.0, s_x=3.32, \bar{y}=7.50, s_y=2.03, r=0.816$ | Obs 3: Cook's $D_i = 1.32 > 1.0$ |
 | **Anscombe IV** | High Hat Outlier | $n = 11$ | $\bar{x}=9.0, s_x=3.32, \bar{y}=7.50, s_y=2.03, r=0.816$ | Obs 8: Hat value $h_i = 1.0$ |
-| **Pendulum Lab** | Physics Dynamics | $n = 8$ | $T^2 \propto L$, slope $= 4\pi^2 / g$ | Linearization ($g \approx 9.8\,\text{m/s}^2$) |
-| **Heteroscedastic Fan** | Household Economics | $n = 16$ | Income vs. dining spend | Non-constant error variance |
-| **Culinary Yield Audit** | Kitchen Operations | $n = 10$ | Butcher trim yield % vs. portion cost | Diminishing margin decay |
+| **Pendulum Lab** | Physics Dynamics | $n = 10$ | $T^2 \propto L$, slope $= 4\pi^2 / g$ | Linearization ($g \approx 9.8\,\text{m/s}^2$) |
+| **Heteroscedastic Fan** | Household Economics | $n = 14$ | Income vs. dining spend | Non-constant error variance |
+| **Culinary Yield Audit** | Kitchen Operations | $n = 12$ | Butcher trim yield % vs. portion cost | Diminishing margin decay |
 | **Pass-Block Win %** | Sports Analytics | $n = 12$ | Pass-block win rate vs. pocket time | High-hat tackle evaluation |
 
 ## 8. Core Features
